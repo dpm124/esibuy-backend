@@ -29,6 +29,17 @@ Este proyecto integra de forma práctica las competencias de 4 asignaturas ofici
 
 ---
 
+## 👥 Equipo de Desarrollo (Sprints 1 y 2)
+
+* Diego Palomino Moreno ([@dpm124](https://github.com/dpm124))
+* Alberto Rosa Ramírez ([@Berto845](https://github.com/Berto845))
+* Vanesa García López ([@vanesaagl04](https://github.com/vanesaagl04))
+* Inés de la Granja ([@iinees8](https://github.com/iinees8))
+* Jorge Rodríguez Turrillo ([@jorgeRT00](https://github.com/jorgeRT00))
+* Gonzalo López ([@ByGurixD095](https://github.com/ByGurixD095))
+
+---
+
 ## 🚀 Funcionalidades Principales
 
 * **Autenticación y Seguridad de Cuentas:** Registro, inicio de sesión seguro, recuperación de credenciales por email y soporte para doble factor de autenticación (2FA).
