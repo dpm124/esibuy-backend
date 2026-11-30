@@ -1,201 +1,84 @@
-# Back_esiBuy
+# 🛒 esiBuy Backend · API REST y Lógica de Negocio
 
-## Arranque local
+[![Java](https://img.shields.io/badge/Java-17%2B-orange.svg)](https://www.oracle.com/java/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.x-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Database](https://img.shields.io/badge/Database-MongoDB-47A248.svg)](https://www.mongodb.com/)
+[![CI/CD](https://img.shields.io/badge/CI%2FCD-Azure%20Pipelines-0078D7.svg)](https://azure.microsoft.com/services/devops/)
+[![Code Quality](https://img.shields.io/badge/Quality-SonarQube-4E9BCD.svg)](https://www.sonarqube.org/)
 
-La aplicación lee su configuración local desde un fichero `.env` en la raíz del
-repositorio. Crea uno a partir de la plantilla:
+Servicio backend y API REST de la plataforma de comercio electrónico **esiBuy**, desarrollado bajo metodología ágil **Scrum** en la **Escuela Superior de Informática (UCLM)**.
 
-```powershell
-Copy-Item .env.example .env
+---
+
+## 🏛️ Contexto Académico y Metodología
+
+Este proyecto integra de forma práctica las competencias de 4 asignaturas oficiales del Grado en Ingeniería Informática (UCLM - ESI):
+
+* 🛡️ **Seguridad del Software:** Autenticación multifactor (MFA/2FA), mitigación CSRF/CORS, cookies particionadas y sanitización de datos.
+* 📊 **Calidad de Sistemas:** Análisis estático de código continuo mediante **SonarQube**, cobertura de pruebas unitarias/integración y refactorización orientada a la reducción de deuda técnica.
+* 🎯 **Gestión de Proyectos:** Planificación y ejecución ágil en **Scrum** a lo largo de 3 Sprints con estimación de historias de usuario (HDUs) y gestión de backlog.
+* ⚙️ **Procesos Software:** Flujo de integración continua automatizado mediante **Azure DevOps Pipelines** (`azure-pipelines.yml`) y empaquetado para despliegue en la nube con **Docker**.
+
+### Dinámica de Sprints y Ecosistema de Repositorios
+
+* **Sprints 1 y 2 (Desarrollo inicial en equipo):**
+  * 🖥️ **Frontend:** [dpm124/esibuy-frontend](https://github.com/dpm124/esibuy-frontend) (Angular + Firebase Hosting + SonarQube).
+  * ⚙️ **Backend:** [dpm124/esibuy-backend](https://github.com/dpm124/esibuy-backend) *(este repositorio)*.
+* **Sprint 3 (Mantenimiento de Software Heredado):**
+  * 🔄 **Mantenimiento y Auditoría:** [dpm124/esibuy-legacy-maintenance](https://github.com/dpm124/esibuy-legacy-maintenance) (Traspaso de base de código entre equipos de desarrollo para simular un escenario corporativo de mantenimiento preventivo, correctivo y evolutivo).
+
+---
+
+## 👥 Equipo de Desarrollo (Sprints 1 y 2)
+
+* Diego Palomino Moreno ([@dpm124](https://github.com/dpm124))
+* Alberto Rosa Ramírez ([@Berto845](https://github.com/Berto845))
+* Vanesa García López ([@vanesaagl04](https://github.com/vanesaagl04))
+* Inés de la Granja ([@iinees8](https://github.com/iinees8))
+* Jorge Rodríguez Turrillo ([@jorgeRT00](https://github.com/jorgeRT00))
+* Gonzalo López ([@ByGurixD095](https://github.com/ByGurixD095))
+
+---
+
+## 🚀 Funcionalidades Principales
+
+* **Autenticación y Seguridad de Cuentas:** Registro, inicio de sesión seguro, recuperación de credenciales por email y soporte para doble factor de autenticación (2FA).
+* **Catálogo de Productos y Categorías:** Publicación de artículos, gestión de inventario, subida segura de imágenes vinculada a Cloudinary y filtrado avanzado.
+* **Carrito y Flujo de Compras:** Gestión persistente de cestas, cálculo de totales, formalización de pedidos y gestión de métodos de pago.
+* **Interacciones Sociales:** Valoraciones y reseñas de productos y listas de deseos (*wishlists*) personalizadas.
+* **Panel de Administración:** Control y auditoría de usuarios y moderación de catálogo.
+
+---
+
+## 🛠️ Tecnologías Empleadas
+
+* **Lenguaje:** Java 17+
+* **Framework:** Spring Boot (Spring Web, Spring Security, Spring Data MongoDB)
+* **Base de Datos:** MongoDB
+* **DevOps / CI:** Azure DevOps Pipelines (`azure-pipelines.yml`), Dockerfile
+* **Calidad de Código:** SonarQube Scanner (`sonar-project.properties`)
+* **Servicios de Terceros:** Cloudinary (almacenamiento de imágenes) y proveedor SMTP para correos
+
+---
+
+## ⚙️ Configuración y Ejecución en Local
+
+### Variables de Entorno
+
+Crear un archivo `.env` o definir las siguientes variables:
+
+```properties
+MONGODB_URI=mongodb://localhost:27017/esibuy
+PORT=8080
+CORS_ALLOWED_ORIGINS=http://localhost:4200
 ```
 
-Antes de arrancar, sustituye los valores de `jwt.secret`, `MONGODB_URI`,
-`mail.username`, `mail.password` y `mfa.encryption.key`. Genera el secreto JWT
-con 32 bytes aleatorios (se representa en hexadecimal):
+### Ejecutar con Maven Wrapper
 
-```powershell
-$bytes = [byte[]]::new(32)
-[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-[Convert]::ToHexString($bytes)
+```bash
+# Compilar y validar tests
+./mvnw clean test
+
+# Iniciar el servidor
+./mvnw spring-boot:run
 ```
-
-Copia el resultado en `jwt.secret`. Para `mfa.encryption.key`, usa una clave
-aleatoria de exactamente 16, 24 o 32 caracteres ASCII. Si ya hay secretos TOTP
-cifrados en MongoDB, conserva de forma segura la clave usada para cifrarlos:
-cambiarla impedirá descifrarlos y requerirá que esos usuarios vuelvan a
-configurar MFA. Puedes generar una clave de 32 caracteres con PowerShell:
-
-```powershell
-$bytes = [byte[]]::new(24)
-[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-[Convert]::ToBase64String($bytes).Replace('+', '-').Replace('/', '_')
-```
-
-Necesitas MongoDB disponible en la dirección configurada en `MONGODB_URI`; la
-configuración de correo debe ser válida para enviar correos de recuperación. El
-fichero `.env` está excluido de Git para no publicar credenciales.
-
-## Despliegue en Render
-
-En Render, crea un Web Service desde el Blueprint `render.yaml`; usa el nombre
-`esibuy-api` si está disponible. Render asignará entonces una URL del tipo
-`https://esibuy-api.onrender.com`; configura el frontend con la URL exacta que
-Render confirme. El Blueprint activa el perfil `prod` y usa el `Dockerfile`.
-Configura los valores privados solicitados por Render:
-
-- `MONGODB_URI`: URI de MongoDB Atlas.
-- `JWT_SECRET`: secreto aleatorio de al menos 32 bytes.
-- `JWT_EXPIRATION` y `JWT_REFRESH_EXPIRATION`: duración en milisegundos.
-- `MAIL_USERNAME` y `MAIL_PASSWORD`: credenciales SMTP.
-- `MFA_ENCRYPTION_KEY`: clave de 16, 24 o 32 caracteres ASCII. Debe ser estable
-  entre despliegues y respaldarse de forma segura.
-- `CORS_ALLOWED_ORIGINS=https://esibuy.web.app` (sin barra final).
-- `COOKIE_SAME_SITE=None` mientras frontend y API usen dominios de Firebase y
-  Render; si se configuran dominios propios bajo el mismo dominio registrable,
-  cambia a `Lax`.
-- `PASSWORD_RESET_URL=https://esibuy.web.app/reset-password?token=`.
-
-Render asigna el dominio público de la API al crear el servicio; no es necesario
-configurar ese dominio en CORS. Configura el frontend para llamar a ese dominio
-HTTPS y enviar credenciales (`credentials: "include"`). En cada sesión nueva,
-el frontend debe solicitar `GET /csrf` también con `credentials: "include"` para
-que el navegador guarde la cookie CSRF que devuelve la API. Después debe conservar
-`token` y enviar su valor en la cabecera indicada por `headerName` en las peticiones
-`POST`, `PUT`, `PATCH` y `DELETE`, siempre con `credentials: "include"`. El token
-del header debe corresponder a la cookie CSRF. El token JWT se entrega solo en cookies
-`HttpOnly`, no en el JSON.
-
-**Importante:** `esibuy.web.app` y el dominio `onrender.com` son sitios distintos.
-Aunque las cookies de producción se configuran como `SameSite=None; Secure`, los
-navegadores pueden bloquear cookies de terceros. Para una sesión fiable en
-producción, configura dominios propios bajo el mismo dominio registrable (por
-ejemplo, `www.midominio.com` y `api.midominio.com`) y ajusta `CORS_ALLOWED_ORIGINS`,
-`PASSWORD_RESET_URL` y `COOKIE_SAME_SITE=Lax`; o sirve la API tras un proxy de
-mismo origen.
-
-### CI/CD con GitHub Actions
-
-El workflow `.github/workflows/maven.yml` ejecuta `mvn verify` y construye la
-imagen Docker en cada pull request o push a `main`/`develop`. Solo un push a
-`main` que supere ambos pasos activa el despliegue en Render. También se puede
-lanzar manualmente desde **Actions > CI/CD API > Run workflow**, seleccionando
-`main`.
-
-Para habilitar el despliegue automático:
-
-1. Crea en Render el Blueprint de `render.yaml`, completa las variables
-   requeridas y espera a que el servicio esté disponible por HTTPS.
-2. En Render, abre el servicio de la API, ve a **Settings > Deploy Hook** y
-   copia la URL del deploy hook. Trátala como una contraseña; no la publiques.
-3. En GitHub, abre **Settings > Environments**, crea el entorno `production` y
-   añade `RENDER_DEPLOY_HOOK_URL` como secreto del entorno con esa URL.
-4. En **Settings > Branches**, protege `main` y exige que termine correctamente
-   el job `Test and build Docker image` antes de permitir el merge.
-5. Abre un pull request hacia `main`, verifica que el workflow pase y haz merge.
-   El job de despliegue llamará al hook de Render. Comprueba el resultado y los
-   logs de arranque en el panel de Render.
-
-`autoDeploy: false` evita que Render despliegue por su cuenta al detectar un
-cambio del repositorio: el workflow es el único que inicia el despliegue y le
-indica a Render el SHA exacto que ya pasó CI. El workflow no necesita acceso a
-las credenciales de MongoDB, JWT, correo ni MFA; esas variables permanecen
-guardadas en Render.
-
-## Categorías
-
-La lista ordenada de categorías está disponible en `GET /categorias`. Los
-administradores pueden crear categorías mediante `POST /admin/categorias` y
-modificarlas mediante `PUT /admin/categorias/{id}` enviando el nuevo `nombre`,
-y eliminarlas mediante `DELETE /admin/categorias/{id}`. Los productos guardan
-el identificador de su categoría, por lo que un cambio de nombre no requiere
-actualizar los productos. Los datos existentes con categorías guardadas como
-texto no se migran automáticamente; deben actualizarse antes de usar este
-formato. Las operaciones administrativas requieren el rol de administrador.
-Los nombres duplicados se responden con HTTP 409.
-
-## Pedidos
-
-Los clientes pueden confirmar el carrito mediante `POST /pedidos`. La petición
-requiere el identificador de un método de pago previamente guardado y una
-dirección de envío completa:
-
-```json
-{
-  "metodoPagoId": "id-del-metodo",
-  "direccionEnvio": {
-    "nombreCompleto": "Ana García",
-    "direccion": "Calle Mayor 1",
-    "ciudad": "Madrid",
-    "provincia": "Madrid",
-    "codigoPostal": "28001",
-    "pais": "España",
-    "telefono": "+34600000000"
-  }
-}
-```
-
-`POST /pedidos` crea un pedido `EN_PROCESO`, reserva el stock durante 30
-minutos y vacía el carrito. No realiza ningún cobro. El cliente completa la
-simulación mediante `POST /pedidos/{pedidoId}/pagar`; el estado pasa a
-`PAGADO` automáticamente y el pedido aparece en la cola del vendedor, sin
-aceptación manual. Si no se completa el pago dentro del plazo, el pedido pasa
-a `CANCELADO` y se restaura el stock. El cliente también puede cancelar antes
-de que se envíe ninguna línea. La cesta completa se puede descartar con
-`DELETE /carrito`.
-
-El vendedor consulta su cola con `GET /pedidos/vendedor` y marca sus propias
-líneas como enviadas con `PATCH /pedidos/{pedidoId}/enviar`. En pedidos con
-varios vendedores, el estado global pasa a `TRAMITADO_ENVIADO` cuando todos
-han enviado sus líneas. El cliente confirma la entrega con
-`POST /pedidos/{pedidoId}/confirmar-entrega`, que cambia el estado a
-`FINALIZADO`. Los pedidos cancelados y finalizados se consultan en
-`GET /pedidos/historico` (cliente) o `GET /pedidos/vendedor?historico=true`
-(vendedor); `GET /pedidos` conserva la respuesta completa por compatibilidad.
-
-El pedido conserva copias de sus productos, precios, dirección y datos
-visibles del método de pago; no se guarda el número de tarjeta, solo su
-referencia enmascarada. Las líneas de producto compradas no se editan, y los
-pedidos finalizados o cancelados son de solo consulta. Los pedidos antiguos
-`RECIBIDO` se migran a `PAGADO` al consultarlos desde la cola del vendedor.
-Al eliminar un cliente se desvinculan sus pedidos y se conserva el nombre
-histórico para que sigan apareciendo al vendedor. No se puede eliminar un
-vendedor con pedidos activos; al eliminarlo, sus productos de catálogo se
-borran y las copias de producto del pedido se mantienen. El rol vendedor solo
-puede consultar y tramitar pedidos que contienen sus propias líneas; el rol
-cliente solo puede consultar y gestionar los suyos.
-
-### Direcciones de envío guardadas
-
-Las direcciones pertenecen al cliente autenticado y se almacenan en su cuenta.
-No se envía un identificador de cliente en las peticiones:
-
-- `GET /users/me/direcciones`: lista las direcciones guardadas.
-- `POST /users/me/direcciones`: crea una dirección y devuelve `201` con su `id`.
-- `PUT /users/me/direcciones/{direccionId}`: actualiza una dirección propia.
-- `DELETE /users/me/direcciones/{direccionId}`: elimina una dirección propia y devuelve `204`.
-
-Los cuerpos de creación y actualización usan los campos requeridos de
-`DireccionEnvioDTO`: `nombreCompleto`, `direccion`, `ciudad`, `provincia`,
-`codigoPostal`, `pais` y `telefono`. Un identificador inexistente o que no
-pertenezca al cliente devuelve `404`. Las direcciones se guardan dentro del
-documento del cliente y no alteran las copias de dirección ya guardadas en los
-pedidos.
-
-## Cobertura con JaCoCo
-
-La cobertura se genera durante la fase `verify`, junto con la ejecución de los
-tests:
-
-```powershell
-.\mvnw.cmd clean verify
-```
-
-Los informes se encuentran en `target\site\jacoco\`:
-
-- `jacoco.xml`: informe para SonarQube.
-- `jacoco.csv`: informe tabular.
-- `index.html`: informe navegable en el navegador.
-
-El fichero binario de ejecución se genera en `target\jacoco.exec`. SonarQube
-está configurado para leer `target/site/jacoco/jacoco.xml`; por tanto, primero
-hay que ejecutar `verify` y después lanzar el análisis de SonarQube.

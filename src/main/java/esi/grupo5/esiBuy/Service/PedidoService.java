@@ -24,13 +24,17 @@ import esi.grupo5.esiBuy.Exception.ConflictException;
 import esi.grupo5.esiBuy.Exception.NotFoundException;
 import esi.grupo5.esiBuy.Exception.ValidationException;
 import esi.grupo5.esiBuy.Model.Carrito;
+import esi.grupo5.esiBuy.Model.Cliente;
 import esi.grupo5.esiBuy.Model.DireccionEnvioPedido;
 import esi.grupo5.esiBuy.Model.ItemCarrito;
 import esi.grupo5.esiBuy.Model.LineaPedido;
 import esi.grupo5.esiBuy.Model.MetodoPago;
 import esi.grupo5.esiBuy.Model.Pedido;
 import esi.grupo5.esiBuy.Model.Producto;
+import esi.grupo5.esiBuy.Model.Usuario;
 import esi.grupo5.esiBuy.Model.enums.EstadoPedido;
+import esi.grupo5.esiBuy.Model.enums.TipoMetodoPago;
+import esi.grupo5.esiBuy.Model.enums.TipoCliente;
 import esi.grupo5.esiBuy.Repository.CarritoRepository;
 import esi.grupo5.esiBuy.Repository.MetodoPagoRepository;
 import esi.grupo5.esiBuy.Repository.PedidoRepository;
@@ -42,6 +46,8 @@ import esi.grupo5.esiBuy.Repository.UsuarioRepository;
 public class PedidoService {
 
     private static final int PLAZO_PAGO_MINUTOS = 30;
+    private static final String STOCK_FIELD = "numStock";
+    private static final String PEDIDO_NO_ENCONTRADO = "Pedido no encontrado";
     private static final Set<EstadoPedido> ESTADOS_VISIBLES_VENDEDOR =
             Set.of(EstadoPedido.PAGADO, EstadoPedido.TRAMITADO_ENVIADO);
 
@@ -91,10 +97,10 @@ public class PedidoService {
             for (LineaPedido linea : pedido.getLineas()) {
                 Query productoDisponible = Query.query(Criteria.where("id").is(linea.getProductoId())
                         .and("activo").is(true)
-                        .and("numStock").gte(linea.getCantidad()));
+                        .and(STOCK_FIELD).gte(linea.getCantidad()));
                 UpdateResult resultado = mongoTemplate.updateFirst(
                         productoDisponible,
-                        new Update().inc("numStock", -linea.getCantidad()),
+                        new Update().inc(STOCK_FIELD, -linea.getCantidad()),
                         Producto.class);
 
                 if (resultado.getMatchedCount() != 1) {
@@ -146,7 +152,7 @@ public class PedidoService {
 
     public PedidoResponseDTO obtenerPedido(String clienteId, String pedidoId) {
         Pedido pedido = pedidoRepository.findByIdAndClienteId(pedidoId, clienteId)
-                .orElseThrow(() -> new NotFoundException("Pedido no encontrado"));
+                .orElseThrow(() -> new NotFoundException(PEDIDO_NO_ENCONTRADO));
         return convertirAResponseDTO(pedido);
     }
 
@@ -157,6 +163,9 @@ public class PedidoService {
             MetodoPago metodoPago) {
         List<LineaPedido> lineas = new ArrayList<>();
         long totalCent = 0;
+        Usuario usuario = usuarioRepository.findById(clienteId).orElse(null);
+        boolean clientePremium = usuario instanceof Cliente cliente
+                && cliente.getTipoCliente() == TipoCliente.PREMIUM;
 
         try {
             for (ItemCarrito item : items) {
@@ -168,7 +177,12 @@ public class PedidoService {
                         .orElseThrow(() -> new NotFoundException(
                                 "Un producto del carrito ya no está disponible"));
 
-                long subtotal = Math.multiplyExact((long) producto.getPrecioCent(), item.getCantidad());
+                if (producto.isSoloPremium() && !clientePremium) {
+                    throw new ValidationException("El carrito contiene un producto exclusivo para clientes prémium");
+                }
+
+                int precioUnitario = precioConDescuento(producto, clientePremium);
+                long subtotal = Math.multiplyExact((long) precioUnitario, item.getCantidad());
                 totalCent = Math.addExact(totalCent, subtotal);
                 lineas.add(new LineaPedido(
                         producto.getId(),
@@ -176,7 +190,7 @@ public class PedidoService {
                         producto.getReferencia(),
                         producto.getUrlImagen(),
                         producto.getIdVendedor(),
-                        producto.getPrecioCent(),
+                        precioUnitario,
                         item.getCantidad(),
                         subtotal));
             }
@@ -204,10 +218,19 @@ public class PedidoService {
         pedido.setEstado(EstadoPedido.EN_PROCESO);
         pedido.setFechaPedido(ahora);
         pedido.setFechaExpiracion(ahora.plusMinutes(PLAZO_PAGO_MINUTOS));
-        pedido.setNombreCliente(usuarioRepository.findById(clienteId)
-                .map(usuario -> (usuario.getNombre() + " " + usuario.getApellidos()).trim())
-                .orElse(direccionDTO.nombreCompleto().trim()));
+        pedido.setNombreCliente(usuario == null
+                ? direccionDTO.nombreCompleto().trim()
+                : obtenerNombreCompleto(usuario));
         return pedido;
+    }
+
+    private String obtenerNombreCompleto(Usuario usuario) {
+        return String.join(" ", usuario.getNombre(), usuario.getApellidos()).trim();
+    }
+
+    private int precioConDescuento(Producto producto, boolean clientePremium) {
+        int descuento = clientePremium ? producto.getDescuentoPremium() : producto.getDescuento();
+        return Math.toIntExact((long) producto.getPrecioCent() * (100 - descuento) / 100);
     }
 
     public PedidoResponseDTO pagarPedido(String clienteId, String pedidoId) {
@@ -233,7 +256,7 @@ public class PedidoService {
 
     public PedidoResponseDTO marcarEnviado(String vendedorId, String pedidoId) {
         Pedido pedido = pedidoRepository.findById(pedidoId)
-                .orElseThrow(() -> new NotFoundException("Pedido no encontrado"));
+                .orElseThrow(() -> new NotFoundException(PEDIDO_NO_ENCONTRADO));
         if (pedido.getEstado() != EstadoPedido.PAGADO
                 && pedido.getEstado() != EstadoPedido.TRAMITADO_ENVIADO) {
             throw new ConflictException("El pedido no está disponible para tramitar");
@@ -275,26 +298,35 @@ public class PedidoService {
     }
 
     private void migrarPedidosAntiguos() {
-        for (Pedido pedido : pedidoRepository.findByEstado(EstadoPedido.RECIBIDO)) {
-            boolean actualizado = false;
-            for (LineaPedido linea : pedido.getLineas()) {
-                if (linea.getIdVendedor() == null) {
-                    productoRepository.findById(linea.getProductoId()).ifPresent(producto -> {
-                        linea.setIdVendedor(producto.getIdVendedor());
-                    });
-                    if (linea.getIdVendedor() != null) {
-                        actualizado = true;
-                    }
-                }
-            }
-            if (actualizado) {
-                pedido.setEstado(EstadoPedido.PAGADO);
-                pedido.setFechaExpiracion(null);
-                if (pedido.getNombreCliente() == null && pedido.getDireccionEnvio() != null) {
-                    pedido.setNombreCliente(pedido.getDireccionEnvio().getNombreCompleto());
-                }
-                pedidoRepository.save(pedido);
-            }
+        pedidoRepository.findByEstado(EstadoPedido.RECIBIDO).forEach(this::migrarPedidoAntiguo);
+    }
+
+    private void migrarPedidoAntiguo(Pedido pedido) {
+        boolean actualizado = false;
+        for (LineaPedido linea : pedido.getLineas()) {
+            actualizado |= completarVendedor(linea);
+        }
+        if (!actualizado) {
+            return;
+        }
+        pedido.setEstado(EstadoPedido.PAGADO);
+        pedido.setFechaExpiracion(null);
+        completarNombreCliente(pedido);
+        pedidoRepository.save(pedido);
+    }
+
+    private boolean completarVendedor(LineaPedido linea) {
+        if (linea.getIdVendedor() != null) {
+            return false;
+        }
+        productoRepository.findById(linea.getProductoId()).ifPresent(producto ->
+                linea.setIdVendedor(producto.getIdVendedor()));
+        return linea.getIdVendedor() != null;
+    }
+
+    private void completarNombreCliente(Pedido pedido) {
+        if (pedido.getNombreCliente() == null && pedido.getDireccionEnvio() != null) {
+            pedido.setNombreCliente(pedido.getDireccionEnvio().getNombreCompleto());
         }
     }
 
@@ -327,7 +359,7 @@ public class PedidoService {
         for (LineaPedido linea : pedido.getLineas()) {
             UpdateResult resultado = mongoTemplate.updateFirst(
                     Query.query(Criteria.where("id").is(linea.getProductoId())),
-                    new Update().inc("numStock", linea.getCantidad()),
+                    new Update().inc(STOCK_FIELD, linea.getCantidad()),
                     Producto.class);
             if (resultado.getMatchedCount() != 1) {
                 throw new BusinessException(
@@ -341,7 +373,7 @@ public class PedidoService {
 
     private Pedido obtenerPedidoPersistido(String clienteId, String pedidoId) {
         return pedidoRepository.findByIdAndClienteId(pedidoId, clienteId)
-                .orElseThrow(() -> new NotFoundException("Pedido no encontrado"));
+                .orElseThrow(() -> new NotFoundException(PEDIDO_NO_ENCONTRADO));
     }
 
     private void revertirPedido(Pedido pedido, List<LineaPedido> stockReservado, RuntimeException errorOriginal) {
@@ -360,7 +392,7 @@ public class PedidoService {
             try {
                 UpdateResult resultado = mongoTemplate.updateFirst(
                         Query.query(Criteria.where("id").is(linea.getProductoId())),
-                        new Update().inc("numStock", linea.getCantidad()),
+                        new Update().inc(STOCK_FIELD, linea.getCantidad()),
                         Producto.class);
                 if (resultado.getMatchedCount() != 1) {
                     throw new IllegalStateException(
@@ -423,13 +455,29 @@ public class PedidoService {
                 pedido.getId(),
                 lineas,
                 direccionDTO,
-                vendedorId == null ? pedido.getMetodoPagoId() : null,
-                vendedorId == null ? pedido.getTipoMetodoPago() : null,
-                vendedorId == null ? pedido.getAliasMetodoPago() : null,
-                vendedorId == null ? pedido.getReferenciaMetodoPago() : null,
+                obtenerMetodoPagoId(pedido, vendedorId),
+                obtenerTipoMetodoPago(pedido, vendedorId),
+                obtenerAliasMetodoPago(pedido, vendedorId),
+                obtenerReferenciaMetodoPago(pedido, vendedorId),
                 totalCent,
                 pedido.getEstado(),
                 pedido.getFechaPedido(),
                 pedido.getNombreCliente());
+    }
+
+    private String obtenerMetodoPagoId(Pedido pedido, String vendedorId) {
+        return vendedorId == null ? pedido.getMetodoPagoId() : null;
+    }
+
+    private TipoMetodoPago obtenerTipoMetodoPago(Pedido pedido, String vendedorId) {
+        return vendedorId == null ? pedido.getTipoMetodoPago() : null;
+    }
+
+    private String obtenerAliasMetodoPago(Pedido pedido, String vendedorId) {
+        return vendedorId == null ? pedido.getAliasMetodoPago() : null;
+    }
+
+    private String obtenerReferenciaMetodoPago(Pedido pedido, String vendedorId) {
+        return vendedorId == null ? pedido.getReferenciaMetodoPago() : null;
     }
 }
